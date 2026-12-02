@@ -79,3 +79,13 @@ Navegador ◀═══ áudio + eventos (canal "oai-events") ═══▶ OpenAI
 - Voz opcional: `OPENAI_LIVE_VOICE=marin` no `.env` (vazio = voz padrão).
 - Microfone só funciona em `http://localhost` ou HTTPS.
 - Custo aproximado da camada de voz: US$ 0,05 por minuto (mais o modelo de texto, quando delegado).
+
+## Skill de avaliação de coerência (Gemini / Antigravity)
+
+O repositório inclui a skill `.agents/skills/avaliar-coerencia-livro/SKILL.md` para o agente avaliar a coerência entre as imagens geradas e o texto narrado na saída do programa (alinhamento texto ↔ imagem, consistência entre páginas, fidelidade à época e estilo de livro de colorir).
+
+Para capturar uma amostra diretamente do servidor local (`npm start`) para inspeção:
+
+```bash
+node .agents/skills/avaliar-coerencia-livro/scripts/capturar-saida.mjs --out /tmp/colorindo-eval
+```
