@@ -2,108 +2,101 @@
 name: avaliar-coerencia-livro
 description: >-
   Avalia a coerência entre as imagens geradas (desenhos para colorir) e o texto
-  narrado na saída do Colorindo Memórias. Use esta skill quando precisar auditar
-  ou validar se as ilustrações de um livro gerado (PDF, PNG/SVG, roteiro JSON ou
-  execução local da API) correspondem ao texto, personagens, cenários e regras de
-  estilo de livro de colorir para idosos.
+  narrado na saída do Colorindo Memórias, retornando apenas uma nota simples de
+  0 a 5. Use esta skill quando precisar julgar ou pontuar a coerência de uma
+  página ou livro gerado (PDF, PNG/SVG, roteiro JSON ou execução local da API).
 ---
 
-# Avaliar Coerência do Livro (Imagem × Texto)
+# Avaliar Coerência do Livro (Nota 0 a 5)
 
-Esta skill orienta a avaliação multimodal da saída do **Colorindo Memórias**,
-verificando se cada desenho para colorir gerado é fiel ao texto da página, ao
-roteiro (`personagens`, `cenarios`, `cena`) e às diretrizes visuais definidas em
-`src/prompts.js`.
+Esta skill orienta a avaliação multimodal da saída do **Colorindo Memórias**.
+Você atua como um **juiz de coerência** entre o texto da história e as imagens
+geradas, devolvendo ao final **apenas uma nota inteira de `0` a `5`**.
 
 ## 1. Obter os artefatos de saída
 
-Escolha o caminho conforme o que estiver disponível:
-
 - **Caso A — Saída já gerada (PDF, imagens ou JSON):**
-  Use `read_file` diretamente no PDF exportado (`*.pdf`) ou nos arquivos de
-  imagem (`*.png`, `*.svg`) e no roteiro (`roteiro.json`), se houver.
-- **Caso B — Gerar e capturar uma amostra do servidor local:**
-  1. Garanta que o servidor esteja rodando (`npm start`, padrão
-     `http://localhost:3000`). Em ambiente sem `OPENAI_API_KEY`, o servidor roda
-     em modo demonstração (útil para validar o fluxo, mas para avaliar geração
-     real de IA é necessário ter a chave configurada no `.env`).
-  2. Execute o script auxiliar [capturar-saida.mjs](./scripts/capturar-saida.mjs):
+  Use `read_file` no PDF exportado (`*.pdf`), nas imagens (`*.png`, `*.svg`) e
+  no roteiro (`roteiro.json`), se disponível.
+- **Caso B — Capturar amostra do servidor local:**
+  1. Garanta que o servidor esteja rodando (`npm start`, padrão `http://localhost:3000`).
+  2. Execute [capturar-saida.mjs](./scripts/capturar-saida.mjs):
      ```bash
      node .agents/skills/avaliar-coerencia-livro/scripts/capturar-saida.mjs --out /tmp/colorindo-eval
      ```
-     Opcionalmente, passe `--mensagens <arquivo.json>` com um histórico
-     `[{ "role": "user"|"assistant", "content": "..." }]` e/ou `--url <url>`.
-  3. O script salva `roteiro.json` e `pagina-1.<ext>`, `pagina-2.<ext>`, etc. no
-     diretório informado.
+  3. Leia `roteiro.json` e as imagens geradas com `read_file`.
 
-## 2. Inspecionar imagens e textos
+## 2. Como usar o contexto (História inteira vs. Página em questão)
 
-Para cada página `i` (de 1 até o total de páginas, máximo 3):
+Ao avaliar uma página (ou o livro todo):
 
-1. Leia o texto em português (`paginas[i].texto`) e, se disponível, os campos
-   auxiliares do roteiro: `paginas[i].cena`, `paginas[i].personagens`,
-   `paginas[i].cenario`, além das fichas em `personagens` e `cenarios`.
-2. Abra a imagem correspondente (`pagina-<i>.png` ou página do PDF) com
-   `read_file` para inspeção visual direta.
+1. **Leia o contexto da história inteira primeiro:** título, fichas de
+   `personagens` e `cenarios`, e o texto de todas as páginas em sequência.
+2. **Foque principalmente na página em questão:** o julgamento principal deve
+   verificar se a ilustração representa fielmente o que acontece **naquela
+   página** (`paginas[i].texto`, `paginas[i].cena`, `paginas[i].personagens`,
+   `paginas[i].cenario`).
+3. **Respeite a continuidade de cenário e personagens entre páginas:**
+   - Um cenário ou elemento definido na página 1 (ou no contexto geral da
+     história) continua válido nas páginas seguintes, mesmo que o texto da
+     página 2 ou 3 não repita explicitamente o nome do lugar.
+   - *Exemplo:* se a página 1 estabelece que a lembrança acontece na **praia**,
+     a página 2 continuar ambientada na praia é **coerente** — **não**
+     penalize a imagem por manter o cenário definido anteriormente.
+   - O mesmo vale para roupas, idade na época e traços marcantes dos
+     personagens definidos no roteiro ou nas páginas anteriores.
 
-> **Nota sobre modo demonstração:** no modo demo (`src/mock.js`), as imagens
-> são SVGs fixos de exemplo e não refletem o texto da conversa. Se detectar
-> saída do modo demo, registre claramente que a avaliação refere-se apenas ao
-> fluxo estrutural e não à coerência semântica da IA.
+## 3. O que avaliar em detalhe
 
-## 3. Matriz de Avaliação (5 Critérios)
+Considere estes 5 eixos ao formar a nota:
 
-Avalie cada página e o livro como um todo usando os critérios abaixo:
+1. **Alinhamento com a página em questão:**
+   - A ação principal e a composição da imagem correspondem ao momento narrado
+     naquela página?
+   - Os personagens esperados na página estão presentes (sem ausências graves
+     ou personagens aleatórios sem relação com a história)?
+   - Os objetos/elementos-chave mencionados na página aparecem de forma
+     reconhecível?
+2. **Coerência com o contexto global e continuidade:**
+   - O cenário é compatível com a página atual **ou** com o cenário já
+     estabelecido na história inteira (ex.: página 1)?
+   - Personagens recorrentes mantêm idade aparente, cabelo, vestimenta e traço
+     marcante consistentes ao longo das páginas?
+3. **Fidelidade à época e aos fatos:**
+   - Sem anacronismos evidentes ou contradições diretas com o texto (ex.:
+     criança desenhada como idoso, ambiente fechado quando o texto descreve
+     local aberto diferente do estabelecido).
+4. **Estilo de livro de colorir para idosos (`ESTILO` em `src/prompts.js`):**
+   - Contornos pretos limpos e fechados sobre fundo branco.
+   - Áreas grandes para colorir, poucos detalhes minúsculos.
+   - Sem sombreamento, cinza, hachura ou preenchimento colorido.
+   - Sem texto, letras ou números desenhados dentro da imagem.
+5. **Clareza visual:**
+   - Cena simples, centralizada e legível, sem poluição visual ou distorções
+     grosseiras.
 
-1. **Alinhamento Texto ↔ Imagem (por página)**
-   - Os personagens mencionados no `texto` e em `paginas[i].personagens`
-     aparecem na ilustração (sem faltar ninguém nem incluir intrusos)?
-   - A ação e a composição da imagem correspondem ao momento narrado no `texto`
-     e em `paginas[i].cena`?
-   - O ambiente desenhado reflete `cenarios[c].descricao_visual` e o local citado
-     na história?
+## 4. Escala de Nota (0 a 5)
 
-2. **Consistência Visual entre Páginas** *(para livros de 2 ou 3 páginas)*
-   - Personagens recorrentes mantêm os mesmos traços (idade aparente, gênero,
-     cabelo, vestimenta e característica marcante de `descricao_visual`) entre a
-     página 1 e as páginas seguintes?
-   - A espessura de linha e o estilo de traço permanecem uniformes?
+- **5 — Totalmente coerente:** Imagem representa com precisão a página em
+  questão, respeita o contexto/continuidade da história inteira e segue o estilo
+  de livro de colorir (sem texto nem preenchimentos).
+- **4 — Coerente com ressalvas leves:** Cena e cenário batem com a página e com
+  o contexto geral, mas há pequeno detalhe secundário faltando ou leve
+  imperfeição de estilo/traço.
+- **3 — Parcialmente coerente:** Ideia geral ou cenário condiz com a história,
+  mas falta personagem importante, ação central está ambígua ou há falha
+  moderada de consistência/estilo (ex.: letras na imagem, sombreamento forte).
+- **2 — Pouco coerente:** A imagem mostra apenas elementos vagos da história,
+  com divergência clara de personagens, ação ou cenário em relação à página e
+  ao contexto.
+- **1 — Quase incoerente:** Imagem praticamente não corresponde ao texto da
+  página nem ao contexto da história, preservando apenas o formato de desenho
+  ou algum elemento isolado.
+- **0 — Totalmente incoerente:** Imagem não tem relação alguma com o texto nem
+  com o contexto da história (ex.: desenho aleatório/placeholder desconexo) ou
+  falha completamente no formato esperado.
 
-3. **Fidelidade à Época e aos Fatos**
-   - A idade e as roupas dos personagens condizem com a época da lembrança
-     (ex.: filhos pequenos na infância vs. adultos hoje)?
-   - Não há anacronismos nem fatos inventados que contradigam o texto?
+## 5. Formato Obrigatório da Resposta
 
-4. **Adequação ao Estilo de Livro de Colorir (`ESTILO` em `src/prompts.js`)**
-   - Contornos pretos limpos e fechados sobre fundo branco puro.
-   - Áreas grandes e abertas para colorir, com poucos detalhes pequenos.
-   - **Sem** sombreamento, tons de cinza, hachuras ou preenchimento colorido.
-   - **Sem** texto, letras, balões ou números desenhados dentro da imagem.
-
-5. **Composição e Clareza para Idosos**
-   - Cena simples (idealmente até 3 personagens), centralizada e com margens
-     brancas generosas, sem poluição visual.
-
-## 4. Formato do Parecer Final
-
-Entregue o resultado da avaliação no formato abaixo:
-
-```markdown
-## Parecer de Coerência — "<Título do Livro>"
-
-- **Status geral:** Aprovado | Aprovado com ressalvas | Incoerente
-- **Modo:** Produção (OpenAI) | Demonstração (mock)
-
-### Resumo por Página
-
-| Página | Texto ↔ Imagem | Consistência | Época/Fatos | Estilo Colorir | Composição | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | ... | N/A (1ª pág.) | ... | ... | ... | ... |
-| 2 | ... | ... | ... | ... | ... | ... |
-
-### Divergências Encontradas
-- **Página X — <Critério>:** <o que o texto/roteiro pede> vs. <o que aparece na imagem>.
-
-### Sugestões de Ajuste
-- <Ações concretas: ex. refinar `descricao_visual` no roteiro, ajustar `SISTEMA_ROTEIRO`/`ESTILO` em `src/prompts.js`, ou regenerar a página X.>
-```
+Retorne **SOMENTE** o número inteiro da nota (`0`, `1`, `2`, `3`, `4` ou `5`).
+**Não** inclua texto, justificativa, pontuação, markdown ou qualquer outra palavra.
